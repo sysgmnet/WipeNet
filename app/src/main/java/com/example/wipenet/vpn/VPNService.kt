@@ -8,19 +8,19 @@ import android.util.Log
 class VPNService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
-    private val engine = VPNEngine()
+    private lateinit var engine: VPNEngine
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
 
         when (action) {
             "STOP_VPN" -> {
-                Log.d("Wipenet", "Получена команда на остановку VPN")
+                Log.d("Wipenet", "Stop VPN command received")
                 stopVpn()
                 return START_NOT_STICKY
             }
             "START_VPN" -> {
-                Log.d("Wipenet", "Получена команда на запуск VPN")
+                Log.d("Wipenet", "Start VPN command received")
                 val configJson = intent.getStringExtra("CONFIG_JSON")
                 if (configJson != null) {
                     startVpn(configJson)
@@ -30,8 +30,12 @@ class VPNService : VpnService() {
         return START_STICKY
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        engine = VPNEngine(this)
+    }
+
     private fun startVpn(configJson: String) {
-        // Защита: если уже запущен, сначала останавливаем старый
         if (vpnInterface != null) {
             engine.stop()
             vpnInterface?.close()
@@ -39,31 +43,32 @@ class VPNService : VpnService() {
 
         val builder = Builder()
             .setSession("Wipenet")
-            .addAddress("172.19.0.1", 30)
+            .addAddress("10.0.0.2", 24)
             .addRoute("0.0.0.0", 0)
             .addDnsServer("8.8.8.8")
+            .addDnsServer("1.1.1.1")
             .setMtu(1500)
 
         try {
             vpnInterface = builder.establish()
             vpnInterface?.let { pfd ->
                 engine.start(configJson, pfd.fd)
-                Log.d("Wipenet", "Туннель открыт. Трафик пошел вникуда (пока нет ядра).")
+                Log.d("Wipenet", "Tunnel established")
             }
         } catch (e: Exception) {
-            Log.e("Wipenet", "Ошибка при создании TUN: ${e.message}")
+            Log.e("Wipenet", "Error establishing TUN: ${e.message}")
         }
     }
 
     private fun stopVpn() {
-        engine.stop() // Останавливаем ядро
+        engine.stop()
         try {
-            vpnInterface?.close() // Закрываем системную трубу
+            vpnInterface?.close()
         } catch (e: Exception) {
-            Log.e("Wipenet", "Ошибка при закрытии интерфейса: ${e.message}")
+            Log.e("Wipenet", "Error closing interface: ${e.message}")
         }
         vpnInterface = null
-        stopSelf() // Команда Android: "Убей этот сервис"
+        stopSelf()
     }
 
     override fun onDestroy() {

@@ -1,34 +1,50 @@
 package com.example.wipenet.vpn
 
-// import io.nekohasekai.libbox.Libbox <-- Эта библиотека тебе понадобится!
+import android.content.Context
 import android.util.Log
-import org.json.JSONObject
+import java.io.File
 
-class VPNEngine {
+class VPNEngine(private val context: Context) {
 
-    // Обрати внимание: мы принимаем строку конфига и fd (File Descriptor)
-    fun start(jsonString: String, tunFd: Int) {
-        Log.d("VPNEngine", "Попытка запуска ядра...")
+    private var process: Process? = null
+
+    fun start(configJson: String, tunFd: Int) {
+        Log.d("VPNEngine", "Initializing binary execution")
+
+        val executable = File(context.applicationInfo.nativeLibraryDir, "sing-box")
+
+        if (!executable.exists()) {
+            Log.e("VPNEngine", "Executable file not found in nativeLibraryDir")
+            return
+        }
 
         try {
-            /* * ВНИМАНИЕ: Здесь должен быть вызов функций из библиотеки libbox.
-             * Примерно так это выглядит в реальности:
-             * * 1. Настраиваем ядро, передаем ему твой JSON:
-             * Libbox.setup(jsonString)
-             * * 2. Передаем ядру номер файла туннеля, чтобы оно знало, откуда брать пакеты:
-             * Libbox.setTunFd(tunFd)
-             * * 3. Запускаем процесс:
-             * Libbox.start()
-             */
+            executable.setExecutable(true)
 
-            Log.d("VPNEngine", "Ядро запущено (заглушка)")
+            val configFile = File(context.cacheDir, "sing-box-config-${System.currentTimeMillis()}.json")
+            configFile.writeText(configJson)
+            configFile.deleteOnExit()
+
+            val processBuilder = ProcessBuilder(
+                executable.absolutePath,
+                "run",
+                "-c",
+                configFile.absolutePath,
+                "--tun-fd", tunFd.toString()
+            )
+
+            processBuilder.redirectErrorStream(true)
+            process = processBuilder.start()
+
+            Log.d("VPNEngine", "Binary process started successfully")
         } catch (e: Exception) {
-            Log.e("VPNEngine", "Ошибка ядра: ${e.message}")
+            Log.e("VPNEngine", "Failed to start binary: ${e.message}")
         }
     }
 
     fun stop() {
-        // Libbox.stop()
-        Log.d("VPNEngine", "Ядро остановлено (заглушка)")
+        process?.destroy()
+        process = null
+        Log.d("VPNEngine", "Binary process destroyed")
     }
 }

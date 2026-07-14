@@ -46,21 +46,17 @@ fun ConfigsScreen() {
 
     val context = LocalContext.current
 
-    // Сохраняем интент для запуска, если нужно спросить разрешение у пользователя
     var pendingVpnIntent by remember { mutableStateOf<Intent?>(null) }
 
-    // Лаунчер для системного окна "Разрешить VPN?"
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            // Пользователь разрешил! Запускаем сервис
             pendingVpnIntent?.let {
                 context.startService(it)
                 pendingVpnIntent = null
             }
         } else {
-            // Пользователь отказал. Сбрасываем UI
             connectingIndex = null
             connectedIndex = null
         }
@@ -73,25 +69,21 @@ fun ConfigsScreen() {
         mutableStateOf(configs.map { "✖" })
     }
 
-    LaunchedEffect(configs.size, connectedIndex) {
-        val newPingStates = MutableList(configs.size) { "✖" }
-
-        if (connectedIndex != null && connectedIndex!! < configs.size) {
-            newPingStates[connectedIndex!!] = "..."
-            pingStates = newPingStates.toList()
-
+    LaunchedEffect(connectedIndex) {
+        val index = connectedIndex
+        while (index != null && index < configs.size) {
             try {
-                val configLink = configs[connectedIndex!!]
-                val parsed = parseConfigCached(configLink, "0")
-                val pingResult = measureTcpPing(parsed.host, parsed.port.toIntOrNull() ?: 443)
-                newPingStates[connectedIndex!!] = pingResult
+                val pingResult = measureTcpPing("8.8.8.8", 53)
+                pingStates = pingStates.toMutableList().also {
+                    it[index] = pingResult
+                }
             } catch (e: Exception) {
-                newPingStates[connectedIndex!!] = "✖"
+                pingStates = pingStates.toMutableList().also {
+                    it[index] = "✖"
+                }
             }
+            kotlinx.coroutines.delay(1000L)
         }
-
-        // Финально обновляем состояния
-        pingStates = newPingStates.toList()
     }
 
     Column(
